@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { api, HealthResponse } from "./api/client";
+import { api, HealthResponse, Node, Edge, GraphResponse, GraphQuery } from "./api/client";
 import { FileTree } from "./components/FileTree";
 import "./App.css";
 
@@ -9,6 +9,8 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [rootPath, setRootPath] = useState<string>("/var/lib/alan-portfolio/workspaces/ryan/prism-studio-ryan-vo/backend/app");
   const [showFileTree, setShowFileTree] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [user, setUser] = useState<string | null>(null);
 
   useEffect(() => {
     async function checkHealth() {
@@ -28,15 +30,6 @@ function App() {
     return () => clearInterval(interval);
   }, []);
 
-  if (loading) {
-    return (
-      <div className="loading">
-        <div className="spinner" />
-        <span>Loading...</span>
-      </div>
-    );
-  }
-
   return (
     <div className="container">
       <header style={{ marginBottom: "2rem", paddingBottom: "1rem", borderBottom: "1px solid #e5e7eb" }}>
@@ -46,6 +39,32 @@ function App() {
         <p style={{ color: "#6b7280", marginTop: "0.5rem" }}>
           Turn codebases into queryable knowledge graphs
         </p>
+
+        <nav style={{ display: "flex", gap: "1rem", marginTop: "1rem", fontSize: "0.875rem" }}>
+          {isAuthenticated ? (
+            <>
+              <button
+                className="btn btn-secondary"
+                onClick={() => {
+                  // Frontend logout - redirect to Keycloak
+                  window.location.href = "/api/v1/auth/logout";
+                }}
+              >
+                Logout ({user || ""})
+              </button>
+            </>
+          ) : (
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                // Frontend login - redirect to Keycloak
+                window.location.href = "/api/v1/auth/login";
+              }}
+            >
+              Login
+            </button>
+          )}
+        </nav>
       </header>
 
       {error && (
@@ -54,40 +73,47 @@ function App() {
         </div>
       )}
 
-      <div className="card">
-        <h2 style={{ marginBottom: "1rem", fontSize: "1.25rem" }}>System Status</h2>
-        {health ? (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", alignItems: "center" }}>
-            <div>
-              <strong>Application:</strong> {health.app}
+      {health ? (
+        <div className="card">
+          <h2 style={{ marginBottom: "1rem", fontSize: "1.25rem" }}>System Status</h2>
+          {health ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", alignItems: "center" }}>
+              <div>
+                <strong>Application:</strong> {health.app}
+              </div>
+              <div>
+                <strong>Version:</strong> {health.version}
+              </div>
+              <div>
+                <strong>Database:</strong>
+                <span
+                  className={`status-badge ${health.database === "connected" ? "status-healthy" : "status-unhealthy"}`}
+                >
+                  {health.database}
+                </span>
+              </div>
+              <div>
+                <strong>Overall:</strong>
+                <span
+                  className={`status-badge ${health.status === "healthy" ? "status-healthy" : "status-unhealthy"}`}
+                >
+                  {health.status}
+                </span>
+              </div>
             </div>
-            <div>
-              <strong>Version:</strong> {health.version}
+          ) : (
+            <div className="loading">
+              <div className="spinner" />
+              <span>Checking backend...</span>
             </div>
-            <div>
-              <strong>Database:</strong>
-              <span
-                className={`status-badge ${health.database === "connected" ? "status-healthy" : "status-unhealthy"}`}
-              >
-                {health.database}
-              </span>
-            </div>
-            <div>
-              <strong>Overall:</strong>
-              <span
-                className={`status-badge ${health.status === "healthy" ? "status-healthy" : "status-unhealthy"}`}
-              >
-                {health.status}
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div className="loading">
-            <div className="spinner" />
-            <span>Checking backend...</span>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      ) : (
+        <div className="loading">
+          <div className="spinner" />
+          <span>Loading...</span>
+        </div>
+      )}
 
       <div className="card">
         <h2 style={{ marginBottom: "1rem", fontSize: "1.25rem" }}>Quick Actions</h2>
