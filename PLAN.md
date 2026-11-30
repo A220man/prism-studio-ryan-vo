@@ -4,7 +4,7 @@ Each round completes one feature or repair. Future items are planned, not implem
 
 ## Current round
 
-frontend-dashboard
+oidc-auth
 
 ## Roadmap
 
@@ -63,12 +63,16 @@ Tests: `frontend/src/components/FileTree.test.tsx`
 
 ### oidc-auth — Keycloak OIDC authentication
 
-Status: planned
+Status: in_progress
 
 Acceptance:
-- Login/logout flow
-- Protected API endpoints
-- Role-based access
+- Login/logout flow with Keycloak OIDC
+- Protected API endpoints (auth router registered)
+- Role-based access (Keycloak roles integration)
+
+Implementation: `backend/app/api/auth.py - Keycloak OIDC login/logout/callback endpoints`, `backend/app/main.py - auth router included at /api/v1/auth`, `frontend/src/App.tsx - Login/logout buttons with Keycloak redirect`
+
+Tests: `backend/tests/test_auth.py - OIDC endpoint tests`
 
 ### multi-language — Support for TypeScript/JavaScript, SQL, YAML
 

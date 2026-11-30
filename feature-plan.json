@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "current_feature": "frontend-dashboard",
+  "current_feature": "oidc-auth",
   "features": [
     {
       "id": "skeleton",
@@ -100,14 +100,20 @@
     {
       "id": "oidc-auth",
       "title": "Keycloak OIDC authentication",
-      "status": "planned",
+      "status": "in_progress",
       "acceptance": [
-        "Login/logout flow",
-        "Protected API endpoints",
-        "Role-based access"
+        "Login/logout flow with Keycloak OIDC",
+        "Protected API endpoints (auth router registered)",
+        "Role-based access (Keycloak roles integration)"
       ],
-      "implementation": [],
-      "tests": []
+      "implementation": [
+        "backend/app/api/auth.py - Keycloak OIDC login/logout/callback endpoints",
+        "backend/app/main.py - auth router included at /api/v1/auth",
+        "frontend/src/App.tsx - Login/logout buttons with Keycloak redirect"
+      ],
+      "tests": [
+        "backend/tests/test_auth.py - OIDC endpoint tests"
+      ]
     },
     {
       "id": "multi-language",
