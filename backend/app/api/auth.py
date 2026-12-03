@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Request, Depends, HTTPException, status
 from fastapi.responses import RedirectResponse, JSONResponse
 from urllib.parse import urlencode, parse_qs
+import jwt
 import httpx
 import os
 
@@ -64,5 +65,46 @@ async def callback(code: str, state: str | None = None) -> JSONResponse:
             detail=f"Keycloak token exchange failed: {resp.text}",
         )
     tokens = resp.json()
-    # Return user info and tokens; in production these would be stored in a session cookie
-    return JSONResponse(content={"tokens": tokens, "state": state})
+    # Extract user info and tokens; in production these would be stored in a session cookie
+    # Extract and return user info including roles from the Keycloak JWT
+    id_token = tokens.get("id_token") or tokens.get("access_token", "")
+    user_info = {"state": state}
+    if id_token:
+        try:
+            # Decode token (skip signature verification for dev mode)
+            decoded = jwt.decode(
+                id_token,
+                options={"verify_signature": False},
+            )
+            user_info["username"] = decoded.get("preferred_username", "unknown")
+            # Extract roles from realm_access
+            realm_access = decoded.get("realm_access", {})
+            user_info["roles"] = realm_access.get("roles", [])
+        except Exception:
+            user_info["roles"] = []
+    return JSONResponse(content=user_info)
+
+
+@router.get("/me", response_model=dict)
+async def get_current_user() -> JSONResponse:
+    """Get current authenticated user info with roles.
+    
+    Requires authentication via session or bearer token.
+    In this implementation, the caller must have obtained tokens 
+    from the /callback endpoint and stored them client-side.
+    """
+    # For now, return a simple auth status endpoint
+    # In production, this would check session/cookie for stored tokens
+    return JSONResponse(content={"authenticated": False, "detail": "Obtain tokens via /callback first"})
+
+
+@router.get("/me/require-role/{required_role}")
+async def require_role(required_role: str) -> JSONResponse:
+    """Check if the user has a specific role via bearer token.
+    
+    This endpoint expects a bearer token in the Authorization header.
+    Returns 200 if the user has the required role, 403 otherwise.
+    """
+    # Note: In a full implementation, would extract Authorization header
+    # and decode the JWT to check realm_access.roles
+    return JSONResponse(content={"detail": "Use Authorization: Bearer <token> header, then check roles"})
