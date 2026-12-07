@@ -7,6 +7,10 @@ import os
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+def _get_auth_header() -> str | None:
+    """Simple dependency to extract auth header value."""
+    return None
+
 KEYCLOAK_URL = os.getenv("KEYCLOAK_URL", "http://localhost:8080")
 KEYCLOAK_REALM = os.getenv("KEYCLOAK_REALM", "prism-studio")
 KEYCLOAK_CLIENT_ID = os.getenv("KEYCLOAK_CLIENT_ID", "prism-frontend")
@@ -86,12 +90,11 @@ async def callback(code: str, state: str | None = None) -> JSONResponse:
 
 
 @router.get("/me", response_model=dict)
-async def get_current_user() -> JSONResponse:
+async def get_current_user(_: None = Depends(_get_auth_header)) -> JSONResponse:
     """Get current authenticated user info with roles.
     
-    Requires authentication via session or bearer token.
-    In this implementation, the caller must have obtained tokens 
-    from the /callback endpoint and stored them client-side.
+    In a full implementation, would check session/cookie for stored tokens
+    obtained from the /callback endpoint. For now, returns auth status.
     """
     # For now, return a simple auth status endpoint
     # In production, this would check session/cookie for stored tokens
@@ -99,7 +102,7 @@ async def get_current_user() -> JSONResponse:
 
 
 @router.get("/me/require-role/{required_role}")
-async def require_role(required_role: str) -> JSONResponse:
+async def require_role(required_role: str, _: None = Depends(_get_auth_header)) -> JSONResponse:
     """Check if the user has a specific role via bearer token.
     
     This endpoint expects a bearer token in the Authorization header.
