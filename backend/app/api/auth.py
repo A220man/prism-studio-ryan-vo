@@ -7,8 +7,11 @@ import os
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-def _get_auth_header() -> str | None:
-    """Simple dependency to extract auth header value."""
+def _get_auth_header(request: Request) -> str | None:
+    """Extract the Bearer token from the Authorization header."""
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        return auth_header[len("Bearer "):]
     return None
 
 KEYCLOAK_URL = os.getenv("KEYCLOAK_URL", "http://localhost:8080")
@@ -90,24 +93,49 @@ async def callback(code: str, state: str | None = None) -> JSONResponse:
 
 
 @router.get("/me", response_model=dict)
-async def get_current_user(_: None = Depends(_get_auth_header)) -> JSONResponse:
+async def get_current_user(request: Request) -> JSONResponse:
     """Get current authenticated user info with roles.
-    
+
     In a full implementation, would check session/cookie for stored tokens
-    obtained from the /callback endpoint. For now, returns auth status.
+    obtained from the /callback endpoint. For now, decodes the bearer token.
     """
-    # For now, return a simple auth status endpoint
-    # In production, this would check session/cookie for stored tokens
-    return JSONResponse(content={"authenticated": False, "detail": "Obtain tokens via /callback first"})
+    token = _get_auth_header(request)
+    if not token:
+        return JSONResponse(content={"authenticated": False, "detail": "Obtain tokens via /callback first"})
+    try:
+        decoded = jwt.decode(
+            token,
+            options={"verify_signature": False},
+        )
+        user_info = {
+            "authenticated": True,
+            "username": decoded.get("preferred_username", "unknown"),
+        }
+        realm_access = decoded.get("realm_access", {})
+        user_info["roles"] = realm_access.get("roles", [])
+        return JSONResponse(content=user_info)
+    except Exception:
+        return JSONResponse(content={"authenticated": True, "username": "unknown", "roles": []})
 
 
 @router.get("/me/require-role/{required_role}")
-async def require_role(required_role: str, _: None = Depends(_get_auth_header)) -> JSONResponse:
+async def require_role(required_role: str, request: Request) -> JSONResponse:
     """Check if the user has a specific role via bearer token.
-    
+
     This endpoint expects a bearer token in the Authorization header.
     Returns 200 if the user has the required role, 403 otherwise.
     """
-    # Note: In a full implementation, would extract Authorization header
-    # and decode the JWT to check realm_access.roles
-    return JSONResponse(content={"detail": "Use Authorization: Bearer <token> header, then check roles"})
+    token = _get_auth_header(request)
+    if not token:
+        return JSONResponse(content={"detail": "Missing or invalid authorization token"}, status_code=status.HTTP_401_UNAUTHORIZED)
+    try:
+        decoded = jwt.decode(
+            token,
+            options={"verify_signature": False},
+        )
+        user_roles = decoded.get("realm_access", {}).get("roles", [])
+        if required_role in user_roles:
+            return JSONResponse(content={"has_role": True, "username": decoded.get("preferred_username", "unknown")})
+        return JSONResponse(content={"has_role": False, "detail": f"User does not have role: {required_role}"}, status_code=status.HTTP_403_FORBIDDEN)
+    except Exception:
+        return JSONResponse(content={"detail": "Invalid token"}, status_code=status.HTTP_401_UNAUTHORIZED)
