@@ -63,7 +63,7 @@ Tests: `frontend/src/components/FileTree.test.tsx`
 
 ### oidc-auth — Keycloak OIDC authentication
 
-Status: in_progress
+Status: done
 
 Acceptance:
 - Login/logout flow with Keycloak OIDC

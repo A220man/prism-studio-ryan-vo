@@ -100,7 +100,7 @@
     {
       "id": "oidc-auth",
       "title": "Keycloak OIDC authentication",
-      "status": "in_progress",
+      "status": "done",
       "acceptance": [
         "Login/logout flow with Keycloak OIDC",
         "Protected API endpoints (auth router registered)",
