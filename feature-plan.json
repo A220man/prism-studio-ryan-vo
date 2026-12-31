@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "current_feature": "oidc-auth",
+  "current_feature": "multi-language",
   "features": [
     {
       "id": "skeleton",
@@ -118,11 +118,11 @@
     {
       "id": "multi-language",
       "title": "Support for TypeScript/JavaScript, SQL, YAML",
-      "status": "planned",
+      "status": "in_progress",
       "acceptance": [
-        "Parse TS/JS files",
-        "Parse SQL schemas",
-        "Parse YAML configs"
+        "Parse YAML configs",
+        "Parse TS/JS files (planned)",
+        "Parse SQL schemas (planned)"
       ],
       "implementation": [],
       "tests": []

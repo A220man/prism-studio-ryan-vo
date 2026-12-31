@@ -602,3 +602,237 @@ def parse_codebase(root_path: str) -> ParseResult:
         parser.parse_file(py_file)
 
     return parser.result
+"""
+YAML file parser.
+
+Extracts typed nodes (mappings, sequences, scalars) and edges
+(contains) from YAML source code.
+"""
+import yaml
+from pathlib import Path
+from typing import Optional
+from dataclasses import dataclass, field
+from uuid import uuid4
+
+from app.models.graph import GraphNode, GraphEdge
+
+
+@dataclass
+class YAMLParseResult:
+    nodes: list[GraphNode] = field(default_factory=list)
+    edges: list[GraphEdge] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+
+class YAMLParser:
+    """Parse YAML files into a knowledge graph using recursive descent."""
+
+    def __init__(self, root_path: str):
+        self.root_path = root_path
+        self.result: YAMLParseResult = YAMLParseResult()
+        self._current_file: Optional[Path] = None
+        self._nodes_by_id: dict[str, GraphNode] = {}
+        self._current_module: Optional[GraphNode] = None
+        self._edges: list[GraphEdge] = []
+
+    def parse_file(self, file_path: Path) -> YAMLParseResult:
+        """Parse a single YAML file."""
+        self._current_file = file_path
+        self.result = YAMLParseResult()
+        self._nodes_by_id = {}
+        self._current_module = None
+        self._edges = []
+
+        try:
+            with open(file_path, "r") as f:
+                content = f.read()
+            data = yaml.safe_load(content)
+        except yaml.YAMLError as e:
+            self.result.errors.append(f"YAML error in {file_path}: {e}")
+            return self.result
+        except Exception as e:
+            self.result.errors.append(f"Error reading {file_path}: {e}")
+            return self.result
+
+        if data is None:
+            node = self._add_node(
+                node_type="mapping",
+                name="<empty>",
+                file_path=str(file_path),
+                line_start=1,
+                line_end=1,
+                metadata={"result": None},
+                qualified_name="<empty>",
+            )
+            self._nodes_by_id[node.id] = node
+            self._current_module = node
+            return self.result
+
+        self._extract_nodes(data, file_path, "", None)
+        return self.result
+
+    def _extract_nodes(self, data: object, file_path: Path, parent_name: str, parent_node: Optional[GraphNode]) -> None:
+        """Recursively extract nodes from YAML data."""
+        if isinstance(data, dict):
+            self._extract_mapping(data, file_path, parent_name, parent_node)
+        elif isinstance(data, list):
+            self._extract_sequence(data, file_path, parent_name, parent_node)
+        else:
+            # Scalar value
+            node = self._add_node(
+                node_type="scalar",
+                name=str(data)[:100],
+                file_path=str(file_path),
+                line_start=1,
+                line_end=1,
+                metadata={"result": str(data)[:200]},
+                qualified_name=parent_name or "<scalar>",
+            )
+            if parent_node:
+                self._add_edge(parent_node, node, "contains")
+            self._nodes_by_id[node.id] = node
+
+    def _extract_mapping(self, data: dict, file_path: Path, parent_name: str, parent_node: Optional[GraphNode]) -> None:
+        """Extract mapping (key-value pairs) as nodes."""
+        mapping_name = parent_name or "<mapping>"
+        qualified_name = self._get_qualified_name(mapping_name)
+
+        node = self._add_node(
+            node_type="mapping",
+            name=mapping_name,
+            file_path=str(file_path),
+            line_start=1,
+            line_end=1,
+            metadata={"result": str(list(data.keys())[:20])},
+            qualified_name=qualified_name,
+        )
+
+        if parent_node:
+            self._add_edge(parent_node, node, "contains")
+
+        for key, value in data.items():
+            key_str = str(key)
+            qualified_key = self._get_qualified_name(key_str)
+
+            if isinstance(value, (dict, list)):
+                # Create a key node that references the nested structure
+                key_node = self._add_node(
+                    node_type="scalar",
+                    name=key_str,
+                    file_path=str(file_path),
+                    line_start=1,
+                    line_end=1,
+                    metadata={"result": key_str},
+                    qualified_name=qualified_key,
+                )
+                self._add_edge(node, key_node, "has_key")
+
+                self._extract_nodes(value, file_path, qualified_key, key_node)
+            else:
+                key_node = self._add_node(
+                    node_type="scalar",
+                    name=key_str,
+                    file_path=str(file_path),
+                    line_start=1,
+                    line_end=1,
+                    metadata={"result": str(value)[:200] if value is not None else None},
+                    qualified_name=qualified_key,
+                )
+                self._add_edge(node, key_node, "has_key")
+
+                if value is not None:
+                    self._nodes_by_id[key_node.id] = key_node
+
+    def _extract_sequence(self, data: list, file_path: Path, parent_name: str, parent_node: Optional[GraphNode]) -> None:
+        """Extract sequence (list) as nodes."""
+        seq_name = parent_name or "<sequence>"
+        qualified_name = self._get_qualified_name(seq_name)
+
+        node = self._add_node(
+            node_type="sequence",
+            name=seq_name,
+            file_path=str(file_path),
+            line_start=1,
+            line_end=1,
+            metadata={"result": str(data)[:200]},
+            qualified_name=qualified_name,
+        )
+
+        if parent_node:
+            self._add_edge(parent_node, node, "contains")
+
+        for i, item in enumerate(data):
+            item_name = f"{seq_name}[{i}]"
+            qualified_item = self._get_qualified_name(item_name)
+
+            if isinstance(item, (dict, list)):
+                item_node = self._add_node(
+                    node_type="scalar",
+                    name=item_name,
+                    file_path=str(file_path),
+                    line_start=1,
+                    line_end=1,
+                    metadata={"result": f"{type(item).__name__}"},
+                    qualified_name=qualified_item,
+                )
+                self._add_edge(node, item_node, "has_item")
+
+                self._extract_nodes(item, file_path, qualified_item, item_node)
+            else:
+                item_node = self._add_node(
+                    node_type="scalar",
+                    name=item_name,
+                    file_path=str(file_path),
+                    line_start=1,
+                    line_end=1,
+                    metadata={"result": str(item)[:200]},
+                    qualified_name=qualified_item,
+                )
+                self._add_edge(node, item_node, "has_item")
+
+    def _get_qualified_name(self, name: str) -> str:
+        """Build qualified name from current context."""
+        parts = []
+        if self._current_module:
+            parts.append(self._current_module.name)
+        if name:
+            parts.append(name)
+        return ".".join(parts)
+
+    def _add_node(
+        self,
+        node_type: str,
+        name: str,
+        file_path: str,
+        line_start: int,
+        line_end: int,
+        metadata: dict,
+        qualified_name: str,
+    ) -> GraphNode:
+        """Add a graph node."""
+        node_id = str(uuid4())
+        node = GraphNode(
+            id=node_id,
+            type=node_type,
+            name=name,
+            file_path=file_path,
+            line_start=line_start,
+            line_end=line_end,
+            node_metadata=metadata,
+        )
+        self._nodes_by_id[node.id] = node
+        self.result.nodes.append(node)
+        return node
+
+    def _add_edge(self, source: GraphNode, target: GraphNode, edge_type: str) -> None:
+        """Add a graph edge."""
+        edge_id = str(uuid4())
+        edge = GraphEdge(
+            id=edge_id,
+            source_id=source.id,
+            target_id=target.id,
+            type=edge_type,
+            edge_metadata={},
+        )
+        self._edges.append(edge)
+        self.result.edges.append(edge)
