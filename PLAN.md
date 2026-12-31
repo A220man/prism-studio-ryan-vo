@@ -4,7 +4,7 @@ Each round completes one feature or repair. Future items are planned, not implem
 
 ## Current round
 
-oidc-auth
+multi-language
 
 ## Roadmap
 
@@ -76,12 +76,12 @@ Tests: `backend/tests/test_auth.py - OIDC endpoint tests`
 
 ### multi-language — Support for TypeScript/JavaScript, SQL, YAML
 
-Status: planned
+Status: in_progress
 
 Acceptance:
-- Parse TS/JS files
-- Parse SQL schemas
 - Parse YAML configs
+- Parse TS/JS files (planned)
+- Parse SQL schemas (planned)
 
 ### llm-explanations — Optional LLM-powered edge explanations
 
